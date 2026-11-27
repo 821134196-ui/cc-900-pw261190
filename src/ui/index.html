@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>有界内存 / 句柄外排序 · 运行页</title>
+<style>
+  /* Tokens live on :root so the page surface itself (body) resolves them in
+     both themes; components inherit from there. */
+  :root {
+    color-scheme: light;
+    --surface-1: #fcfcfb;
+    --page: #f9f9f7;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11, 11, 11, 0.10);
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --series-3: #1baf7a;
+    --deemph: #c9c8c1;
+    --good: #0ca30c;
+    --warning: #fab219;
+    --serious: #ec835a;
+    --critical: #d03b3b;
+    --success-text: #006300;
+    --ramp-100: #cde2fb;
+    --ramp-200: #9ec5f4;
+    --ramp-300: #6da7ec;
+    --ramp-400: #3987e5;
+    --ramp-500: #256abf;
+    --ramp-600: #184f95;
+    --ramp-700: #0d366b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface-1: #1a1a19; --page: #0d0d0d;
+      --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+      --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
+      --deemph: #4a4a46;
+      --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+      --success-text: #0ca30c;
+      --ramp-100: #0d366b; --ramp-200: #104281; --ramp-300: #184f95; --ramp-400: #256abf;
+      --ramp-500: #2a78d6; --ramp-600: #3987e5; --ramp-700: #86b6ef;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-1: #1a1a19; --page: #0d0d0d;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
+    --deemph: #4a4a46;
+    --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+    --success-text: #0ca30c;
+    --ramp-100: #0d366b; --ramp-200: #104281; --ramp-300: #184f95; --ramp-400: #256abf;
+    --ramp-500: #2a78d6; --ramp-600: #3987e5; --ramp-700: #86b6ef;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--text-primary);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .viz-root { min-height: 100vh; padding: 28px 32px 56px; max-width: 1180px; margin: 0 auto; color: var(--text-primary); }
+
+  header.page-head { margin-bottom: 20px; }
+  .eyebrow { font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 6px 0 8px; font-weight: 650; letter-spacing: -0.01em; }
+  .lede { color: var(--text-secondary); max-width: 76ch; margin: 0; }
+
+  .filters {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end;
+    padding: 14px 16px; margin: 20px 0 18px;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  }
+  .filters .ctl { display: flex; flex-direction: column; gap: 4px; }
+  .filters label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+  .filters input, .filters select {
+    font: inherit; font-size: 14px; padding: 6px 8px; min-width: 96px;
+    color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--axis); border-radius: 7px;
+  }
+  .filters input:focus-visible, .filters select:focus-visible, button:focus-visible {
+    outline: 2px solid var(--series-1); outline-offset: 2px;
+  }
+  .filters .hint { font-size: 11px; color: var(--text-muted); }
+  .filters .actions { display: flex; gap: 8px; margin-left: auto; }
+  button {
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    padding: 8px 16px; border-radius: 8px; border: 1px solid var(--axis);
+    color: var(--text-primary); background: var(--surface-1);
+  }
+  button.primary { color: #fff; background: var(--series-1); border-color: transparent; }
+  button.primary:hover { filter: brightness(1.06); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.link {
+    padding: 4px 8px; font-weight: 600; font-size: 13px;
+    color: var(--text-secondary); background: transparent; border: 1px solid var(--border);
+  }
+
+  .banner {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 11px 14px; margin-bottom: 16px; border-radius: 9px;
+    font-size: 14px; border: 1px solid var(--border); background: var(--surface-1);
+    color: var(--text-secondary);
+  }
+  .banner .icn { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+  .banner.ok .icn { color: var(--good); }
+  .banner.warn { border-color: var(--warning); }
+  .banner.warn .icn { color: var(--warning); }
+  .banner.bad { border-color: var(--critical); }
+  .banner.bad .icn { color: var(--critical); }
+  .banner .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--text-primary); }
+  .banner .stage-chip {
+    display: inline-block; padding: 1px 7px; margin-right: 6px;
+    border: 1px solid var(--critical); border-radius: 999px;
+    font-size: 11.5px; font-weight: 700; color: var(--critical); letter-spacing: .03em;
+  }
+
+  .panel {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; margin-bottom: 16px;
+  }
+  .panel h2 { font-size: 15px; font-weight: 650; margin: 0 0 2px; }
+  .panel .sub { color: var(--text-muted); font-size: 12.5px; margin: 0 0 12px; }
+  .stages { display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
+  .stage {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border);
+    font-size: 12.5px; color: var(--text-muted); background: transparent; white-space: nowrap;
+  }
+  .stage .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--deemph); flex: none; }
+  .stage.done { color: var(--text-secondary); border-color: var(--axis); }
+  .stage.done .dot { background: var(--good); }
+  .stage.active { color: var(--text-primary); border-color: var(--series-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--series-1) 14%, transparent); }
+  .stage.active .dot { background: var(--series-1); animation: pulse 1.1s ease-in-out infinite; }
+  .stage.failed { color: var(--critical); border-color: var(--critical); font-weight: 650; }
+  .stage.failed .dot { background: var(--critical); }
+  .stage.skipped { opacity: .45; }
+  .arrow { color: var(--text-muted); font-size: 12px; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .stage.active .dot { animation: none; } }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
+  .kpi .lbl { font-size: 11.5px; font-weight: 600; color: var(--text-muted); letter-spacing: .02em; }
+  .kpi .val { font-size: 25px; font-weight: 650; line-height: 1.2; margin-top: 3px; letter-spacing: -0.01em; }
+  .kpi .val small { font-size: 13px; font-weight: 600; color: var(--text-muted); margin-left: 2px; letter-spacing: 0; }
+  .kpi .foot { font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; }
+
+  .chart-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .chart-head h2 { font-size: 15px; font-weight: 650; margin: 0; }
+  .chart-head .sub { color: var(--text-muted); font-size: 12.5px; margin: 2px 0 0; }
+  .chart-head .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); }
+  .legend .key { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .sw-rect { width: 11px; height: 11px; border-radius: 2px; }
+  .legend .sw-line { width: 16px; height: 2px; border-radius: 1px; }
+  .toggle { display: inline-flex; border: 1px solid var(--axis); border-radius: 7px; overflow: hidden; }
+  .toggle button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 12px; font-weight: 600; background: transparent; color: var(--text-secondary); }
+  .toggle button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+
+  .plot-wrap { margin-top: 12px; position: relative; }
+  .sweep-legend { justify-content: flex-end; margin-top: 8px; min-height: 0; }
+  .sweep-legend:empty { display: none; }
+  .sweep-legend .key { font-size: 12.5px; }
+  svg.plot { display: block; width: 100%; height: auto; overflow: visible; }
+  .axis-text { fill: var(--text-muted); font-size: 11px; }
+  .grid-line { stroke: var(--grid); stroke-width: 1; }
+  .base-line { stroke: var(--axis); stroke-width: 1; }
+  .data-label { fill: var(--text-secondary); font-size: 11.5px; font-weight: 600; }
+
+  .table-wrap { margin-top: 12px; overflow-x: auto; }
+  table.view { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  table.view th, table.view td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  table.view th { color: var(--text-muted); font-weight: 600; font-size: 11.5px; }
+  table.view td.num, table.view th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.view tr:hover td { background: color-mix(in srgb, var(--series-1) 6%, transparent); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  .runs-note { color: var(--text-secondary); font-size: 12.5px; margin: 10px 0 8px; }
+  .runs-strip { display: flex; flex-wrap: wrap; gap: 2px; margin: 10px 0 4px; }
+  .run-seg { position: relative; height: 26px; border-radius: 3px; cursor: pointer; border: 0; padding: 0; min-width: 2px; }
+  .run-seg:hover { filter: brightness(1.1); }
+  .run-seg:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+  .runs-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .runs-tooltip { font-size: 12px; color: var(--text-secondary); min-height: 18px; margin-top: 6px; }
+
+  .merge-tree { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .layer-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .layer-name { width: 104px; flex: none; color: var(--text-secondary); font-weight: 600; }
+  .layer-bars { display: flex; gap: 2px; flex: 1; flex-wrap: wrap; align-items: center; }
+  .layer-bar { height: 20px; border-radius: 3px; background: var(--ramp-400); }
+  .layer-bar.final { background: var(--series-2); }
+  .layer-meta { color: var(--text-muted); flex: none; font-variant-numeric: tabular-nums; min-width: 176px; text-align: right; }
+
+  .preview-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .preview-controls .sub { color: var(--text-muted); font-size: 12px; margin: 0; }
+  .output-head { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--text-muted); }
+  .output-lines { margin-top: 8px; max-height: 300px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
+  .output-lines pre { margin: 0; padding: 10px 12px; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-primary); white-space: pre-wrap; word-break: break-all; }
+  .dupchip { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #0b0b0b; background: var(--warning); }
+
+  .bound-note { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+  .empty { color: var(--text-muted); font-size: 13px; padding: 14px 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  footer.note { color: var(--text-muted); font-size: 12px; margin-top: 22px; border-top: 1px solid var(--grid); padding-top: 12px; }
+  .tooltip {
+    position: fixed; z-index: 20; pointer-events: none;
+    background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; line-height: 1.45;
+    box-shadow: 0 4px 18px rgba(0,0,0,.14); max-width: 320px;
+  }
+  .tooltip .t-value { font-weight: 700; }
+  .tooltip .t-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .tooltip .t-key { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+</style>
+</head>
+<body>
+<div class="viz-root" id="app">
+
+  <header class="page-head">
+    <div class="eyebrow">External merge sort · bounded memory &amp; handles</div>
+    <h1>有界外排序运行页</h1>
+    <p class="lede">同一份确定性数据集，只改内存与文件句柄预算，观察运行段数量、归并层数、磁盘写入放大，以及相同键是否保持原先的到达顺序。分段太小会增加磁盘写入；分段太大则估算内存逼近预算。失败会停在具名阶段——绝不返回看似正确的片段。</p>
+  </header>
+
+  <form class="filters" id="filters" autocomplete="off">
+    <div class="ctl">
+      <label for="f-count">记录数</label>
+      <input id="f-count" name="count" type="number" min="1000" max="800000" step="1000" value="60000">
+    </div>
+    <div class="ctl">
+      <label for="f-memory">内存预算 (MB)</label>
+      <input id="f-memory" name="memoryMB" type="number" min="0.25" max="256" step="0.25" value="2">
+      <span class="hint" id="h-memory">决定分段大小</span>
+    </div>
+    <div class="ctl">
+      <label for="f-handles">句柄预算</label>
+      <input id="f-handles" name="handles" type="number" min="3" max="128" step="1" value="8">
+      <span class="hint" id="h-handles">决定归并扇入</span>
+    </div>
+    <div class="ctl">
+      <label for="f-chunk">分段策略</label>
+      <select id="f-chunk" name="chunkStrategy">
+        <option value="auto-fit" selected>auto-fit（按内存切）</option>
+        <option value="fixed-records">fixed-records（按记录数）</option>
+      </select>
+    </div>
+    <div class="ctl" id="chunk-rec-wrap" hidden>
+      <label for="f-chunk-rec">分段记录数</label>
+      <input id="f-chunk-rec" name="chunkRecords" type="number" min="1" step="1" value="4096">
+    </div>
+    <div class="ctl">
+      <label for="f-keys">键域</label>
+      <input id="f-keys" name="keySpace" type="number" min="2" max="20000" step="1" value="900">
+    </div>
+    <div class="ctl">
+      <label for="f-tie">重复键排序</label>
+      <select id="f-tie" name="tieBreak">
+        <option value="seq" selected>稳定（按到达序号）</option>
+        <option value="none">不稳定（仅按键，用于对照）</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <label for="f-fault">故障注入</label>
+      <select id="f-fault" name="fault">
+        <option value="" selected>无</option>
+        <option value="truncate-tail">截断最后一个运行段</option>
+        <option value="flip-byte">翻转运行段一个字节</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <label for="f-seed">种子</label>
+      <input id="f-seed" name="seed" type="number" min="0" step="1" value="20261127">
+    </div>
+    <div class="actions">
+      <button type="button" class="link" id="btn-random">换一个种子</button>
+      <button type="submit" class="primary" id="btn-run">运行排序</button>
+    </div>
+  </form>
+
+  <div class="banner" id="banner" role="status" aria-live="polite" hidden>
+    <svg class="icn" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"></svg>
+    <div class="banner-body"></div>
+  </div>
+
+  <section class="panel" id="timeline-panel" aria-labelledby="timeline-title">
+    <h2 id="timeline-title">阶段时间线</h2>
+    <p class="sub" id="timeline-sub">每次运行都依次经过这些命名阶段。失败会精确停在发生的阶段，其后的阶段标记为跳过。</p>
+    <div class="stages" id="stages"></div>
+  </section>
+
+  <section class="kpis" id="kpis" aria-label="关键指标"></section>
+
+  <section class="chart-card" id="runs-card">
+    <div class="chart-head">
+      <div>
+        <h2>运行段（多批 run batches）</h2>
+        <p class="sub" id="runs-sub">每段是一个已排序、已封缄的分段文件；颜色随段内估算内存加深。</p>
+      </div>
+      <div class="legend">
+        <span class="key"><span class="sw-rect" style="background:var(--ramp-200)"></span>较小分段</span>
+        <span class="key"><span class="sw-rect" style="background:var(--ramp-600)"></span>接近内存上限</span>
+      </div>
+    </div>
+    <div class="runs-note" id="runs-note">尚未运行。</div>
+    <div class="runs-strip" id="runs-strip"></div>
+    <div class="runs-axis"><span id="runs-axis-lo"></span><span id="runs-axis-hi"></span></div>
+    <p class="runs-tooltip" id="runs-tooltip">悬停、聚焦或点击某个分段，查看记录数、键区间与估算内存。</p>
+    <div class="bound-note">
+      <span>分段略小 → 段数变多、写入放大上升；分段略大 → 单段估算内存逼近预算。同键顺序始终按到达序号，与分段边界无关。</span>
+    </div>
+    <div class="table-wrap">
+      <table class="view" id="runs-table" hidden>
+        <caption class="sr">运行段明细</caption>
+        <thead><tr><th class="num">批</th><th class="num">记录</th><th class="num">体量</th><th class="num">估算内存</th><th>首键</th><th>末键</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="chart-head" style="margin-top:10px">
+      <div class="sub" id="runs-view-label">图表视图</div>
+      <div class="toggle" role="group" aria-label="切换运行段明细的图表或表格">
+        <button type="button" data-view="runs" data-kind="chart" aria-pressed="true">图表</button>
+        <button type="button" data-view="runs" data-kind="table" aria-pressed="false">表格</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="chart-card" id="layers-card">
+    <div class="chart-head">
+      <div>
+        <h2>归并层数</h2>
+        <p class="sub" id="layers-sub">扇入 = 可用句柄 - 1（留一个给写入方）。层数越多，中间文件的读写放大越高。</p>
+      </div>
+      <div class="legend">
+        <span class="key"><span class="sw-rect" style="background:var(--ramp-400)"></span>中间层分组</span>
+        <span class="key"><span class="sw-rect" style="background:var(--series-2)"></span>最终层（写结果）</span>
+      </div>
+    </div>
+    <div class="merge-tree" id="merge-tree"><div class="empty">尚未运行。</div></div>
+    <div class="table-wrap">
+      <table class="view" id="layers-table" hidden>
+        <caption class="sr">归并层明细</caption>
+        <thead><tr><th class="num">层</th><th>类型</th><th class="num">输入段</th><th class="num">输出段</th><th class="num">分组数</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="chart-head" style="margin-top:10px">
+      <div class="sub" id="layers-view-label">图表视图</div>
+      <div class="toggle" role="group" aria-label="切换归并层明细的图表或表格">
+        <button type="button" data-view="layers" data-kind="chart" aria-pressed="true">图表</button>
+        <button type="button" data-view="layers" data-kind="table" aria-pressed="false">表格</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="chart-card" id="sweep-card">
+    <div class="chart-head">
+      <div>
+        <h2>预算对照（可复跑）</h2>
+        <p class="sub" id="sweep-sub">固定数据集与种子，仅改预算。图中是磁盘写入放大（总写出体量 / 输入体量）；点选柱或表格行可回填预算并重跑。</p>
+      </div>
+      <div class="actions"><button type="button" class="link" id="btn-sweep">运行对照矩阵</button></div>
+    </div>
+    <div class="sweep-legend legend" id="sweep-legend" aria-label="句柄预算图例"></div>
+    <div class="plot-wrap" id="sweep-plot"><div class="empty">点击“运行对照矩阵”生成。离线等价脚本见 docs/BUDGET-MATRIX.md。</div></div>
+    <div class="table-wrap">
+      <table class="view" id="sweep-table" hidden>
+        <caption class="sr">预算对照矩阵</caption>
+        <thead><tr><th class="num">内存 MB</th><th class="num">句柄</th><th class="num">扇入</th><th class="num">段</th><th class="num">层</th><th class="num">写放大</th><th class="num">峰值估算 MB</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="chart-head" style="margin-top:10px">
+      <div class="sub" id="sweep-view-label">图表视图</div>
+      <div class="toggle" role="group" aria-label="切换预算对照的图表或表格">
+        <button type="button" data-view="sweep" data-kind="chart" aria-pressed="true">图表</button>
+        <button type="button" data-view="sweep" data-kind="table" aria-pressed="false">表格</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="chart-card" id="preview-card">
+    <div class="chart-head">
+      <div>
+        <h2>结果预览</h2>
+        <p class="sub" id="preview-sub">真实合并输出的开头若干行，按需从已发布的文件读取。</p>
+      </div>
+      <div class="preview-controls">
+        <span class="sub" id="preview-source">尚未运行</span>
+        <button type="button" class="link" id="btn-preview" disabled>读取输出文件</button>
+      </div>
+    </div>
+    <div class="output-head" id="output-head"></div>
+    <div class="output-lines"><pre id="output-pre">（运行成功后这里会显示实际输出行。）</pre></div>
+    <div class="table-wrap">
+      <table class="view" id="dup-table" hidden>
+        <caption class="sr">重复键组：到达顺序保持情况</caption>
+        <thead><tr><th>键</th><th class="num">该键记录数</th><th class="num">展示到达序号</th><th>保持原先顺序</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="table-wrap">
+      <table class="view" id="crosskey-table" hidden>
+        <caption class="sr">跨键样本：输出中按固定步长采样的键组</caption>
+        <thead><tr><th>键</th><th class="num">该键记录数</th><th class="num">首条到达序号</th><th>样例行</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="chart-head" style="margin-top:10px">
+      <div class="sub" id="preview-view-label">重复键与跨键样本（表格）</div>
+    </div>
+  </section>
+
+  <footer class="note">
+    全部数字来自这次实际运行的服务端引擎（Node），不是前端模拟。同一数据集与预算下，段数、层数与写放大是确定的；墙钟时间不确定。
+  </footer>
+</div>
+<div class="tooltip" id="tooltip" hidden></div>
+<script type="module" src="/src/ui/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+{
+  "meta": {
+    "generatedAt": "2026-11-27T04:23:11.612Z",
+    "dataset": {
+      "count": 60000,
+      "seed": 20261127,
+      "keySpace": 900,
+      "payloadBytes": 20
+    },
+    "memoryMB": 2,
+    "handles": 8
+  },
+  "rows": [
+    {
+      "strategy": "auto-fit",
+      "runs": 7,
+      "layers": 2,
+      "writeAmplification": 2.769,
+      "writtenMB": 10.24,
+      "peakEstimatedMB": 1.8,
+      "chunkLimitMB": 1.8,
+      "recordsPerRun": 8571,
+      "stable": true,
+      "identicalToReference": true,
+      "status": "ok",
+      "wallMs": 544
+    },
+    {
+      "strategy": "fixed 500",
+      "runs": 120,
+      "layers": 3,
+      "writeAmplification": 3.769,
+      "writtenMB": 13.94,
+      "peakEstimatedMB": 0.1,
+      "chunkLimitMB": 1.8,
+      "recordsPerRun": 500,
+      "stable": true,
+      "identicalToReference": true,
+      "status": "ok",
+      "wallMs": 693
+    },
+    {
+      "strategy": "fixed 2000",
+      "runs": 30,
+      "layers": 2,
+      "writeAmplification": 2.769,
+      "writtenMB": 10.24,
+      "peakEstimatedMB": 0.39,
+      "chunkLimitMB": 1.8,
+      "recordsPerRun": 2000,
+      "stable": true,
+      "identicalToReference": true,
+      "status": "ok",
+      "wallMs": 452
+    },
+    {
+      "strategy": "fixed 8000",
+      "runs": 8,
+      "layers": 2,
+      "writeAmplification": 2.769,
+      "writtenMB": 10.24,
+      "peakEstimatedMB": 1.55,
+      "chunkLimitMB": 1.8,
+      "recordsPerRun": 7500,
+      "stable": true,
+      "identicalToReference": true,
+      "status": "ok",
+      "wallMs": 522
+    },
+    {
+      "strategy": "fixed 40000",
+      "status": "failed",
+      "stage": "generate-runs",
+      "code": "chunk-exceeds-memory-budget",
+      "message": "a fixed chunk of 40000 records needs about 1.80 MiB of retained heap, above the 1.80 MiB chunk ceiling (2.00 MiB budget)",
+      "wallMs": 11
+    }
+  ]
+}

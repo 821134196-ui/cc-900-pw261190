@@ -1,0 +1,22 @@
+{
+  "name": "bounded-handle-external-sort",
+  "version": "1.0.0",
+  "description": "Stable external merge sort with hard memory and file-handle budgets",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "serve": "node scripts/serve.mjs",
+    "sort": "node scripts/sort-cli.mjs",
+    "sweep": "node scripts/budget-sweep.mjs",
+    "strategy": "node scripts/strategy-compare.mjs",
+    "measure-memory": "node --expose-gc scripts/measure-memory.mjs",
+    "test:ui": "node test/ui.e2e.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}
